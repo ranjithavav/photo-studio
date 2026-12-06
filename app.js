@@ -1099,48 +1099,177 @@ async function exportImage() {
   return out;
 }
 
-let saved = null; // { blob, file, url }
+/* ---------- Save window: sizes for WhatsApp / Instagram ---------- */
+const SIZES = [
+  { id: "original", label: "Actual size",            sub: "Full resolution" },
+  { id: "whatsapp", label: "WhatsApp Status",        w: 1080, h: 1920 },
+  { id: "igport",   label: "Instagram Portrait",     w: 1080, h: 1350 },
+  { id: "igsquare", label: "Instagram Square",       w: 1080, h: 1080 },
+  { id: "igreel",   label: "Instagram Reel / Story", w: 1080, h: 1920 },
+];
+const save = {
+  full: null,              // full-resolution edited canvas
+  size: "original",
+  fit: "crop",
+  pos: 0,                  // crop position -100..100 along the cropped axis
+  focus: { x: 0.5, y: 0.4 },
+  transparent: false,
+  out: null,               // { blob, url, file, w, h }
+};
 
-function downloadBlob() {
+// Where to centre a crop: the AI subject (biased to the head), else the focus point, else upper-middle.
+function subjectFocus() {
+  if (state.bg.mode === "bokeh" && state.bg.focus === "point") return { x: state.bg.fx, y: state.bg.fy };
+  if (!state.mask) return { x: 0.5, y: 0.4 };
+  const S = 96, c = makeCanvas(S, S), ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(state.mask, 0, 0, S, S);
+  const d = ctx.getImageData(0, 0, S, S).data;
+  let sx = 0, n = 0, top = S, bottom = 0;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    if (d[(y * S + x) * 4 + 3] > 128) { sx += x; n++; if (y < top) top = y; if (y > bottom) bottom = y; }
+  }
+  if (!n) return { x: 0.5, y: 0.4 };
+  return { x: sx / n / S, y: (top + (bottom - top) * 0.38) / S };
+}
+
+function cropGeometry(FW, FH, w, h) {
+  const scale = Math.max(w / FW, h / FH);
+  const dw = FW * scale, dh = FH * scale;
+  const overX = dw - w, overY = dh - h;
+  const axis = overX > 1 ? "x" : overY > 1 ? "y" : null;
+  return { scale, dw, dh, overX, overY, axis };
+}
+function posFromFocus(FW, FH, w, h) {
+  const g = cropGeometry(FW, FH, w, h);
+  if (g.axis === "x") return clamp(((save.focus.x * g.dw - w / 2) / g.overX) * 200 - 100, -100, 100);
+  if (g.axis === "y") return clamp(((save.focus.y * g.dh - h / 2) / g.overY) * 200 - 100, -100, 100);
+  return 0;
+}
+
+function renderSized() {
+  const full = save.full, FW = full.width, FH = full.height;
+  const size = SIZES.find((s) => s.id === save.size);
+  if (!size.w) return full;
+  const { w, h } = size;
+  const c = makeCanvas(w, h), ctx = c.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  if (save.fit === "crop") {
+    const g = cropGeometry(FW, FH, w, h);
+    const t = (save.pos + 100) / 200;
+    ctx.drawImage(full, -g.overX * t, -g.overY * t, g.dw, g.dh);
+  } else {
+    if (!save.transparent) {
+      // Blurred background: shrink a lot, then stretch back up (works on every browser).
+      const g = cropGeometry(FW, FH, w, h);
+      const tiny = makeCanvas(Math.max(1, Math.round(w / 28)), Math.max(1, Math.round(h / 28)));
+      const tctx = tiny.getContext("2d");
+      tctx.imageSmoothingQuality = "high";
+      tctx.drawImage(full, -g.overX / 2 / 28, -g.overY / 2 / 28, g.dw / 28, g.dh / 28);
+      ctx.drawImage(tiny, 0, 0, w, h);
+      ctx.fillStyle = "rgba(0,0,0,.18)";
+      ctx.fillRect(0, 0, w, h);
+    }
+    const s = Math.min(w / FW, h / FH), dw = FW * s, dh = FH * s;
+    ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = w * 0.03;
+    ctx.drawImage(full, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+  return c;
+}
+
+const posSlider = makeSlider($("#posBox"), { key: "pos", label: "Crop position", min: -100, max: 100, def: 0 },
+  () => Math.round(save.pos), (v) => { save.pos = v; queueSaveRender(); });
+
+function updateSaveUI() {
+  const FW = save.full.width, FH = save.full.height;
+  const box = $("#sizeList");
+  box.innerHTML = "";
+  for (const s of SIZES) {
+    const w = s.w || FW, h = s.h || FH;
+    const k = 26 / Math.max(w, h);
+    const b = document.createElement("button");
+    b.className = "size-opt" + (s.id === save.size ? " active" : "");
+    b.innerHTML = `<span class="shape" style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></span>
+      <span>${s.label}<small>${w} × ${h}${s.w ? "" : " · original"}</small></span>`;
+    b.addEventListener("click", () => {
+      save.size = s.id;
+      if (s.w) save.pos = posFromFocus(FW, FH, s.w, s.h);
+      updateSaveUI(); queueSaveRender();
+    });
+    box.appendChild(b);
+  }
+  const size = SIZES.find((s) => s.id === save.size);
+  const g = size.w ? cropGeometry(FW, FH, size.w, size.h) : null;
+  const mismatch = g && g.axis;
+  $("#fitBox").classList.toggle("hidden", !mismatch);
+  $$("#fitModes button").forEach((b) => b.classList.toggle("active", b.dataset.fit === save.fit));
+  $("#posBox").classList.toggle("hidden", !(mismatch && save.fit === "crop"));
+  $("#posBox .slider-head span").textContent = g?.axis === "y" ? "Crop position (up ↕ down)" : "Crop position (left ↔ right)";
+  posSlider();
+}
+$$("#fitModes button").forEach((b) => b.addEventListener("click", () => {
+  save.fit = b.dataset.fit; updateSaveUI(); queueSaveRender();
+}));
+
+let saveTimer, saveJob = 0;
+function queueSaveRender() {
+  clearTimeout(saveTimer);
+  $("#saveFileBtn").disabled = $("#shareBtn").disabled = true;
+  saveTimer = setTimeout(buildSaveFile, 120);
+}
+async function buildSaveFile() {
+  const job = ++saveJob;
+  const canvas = renderSized();
+  const type = save.transparent ? "image/png" : "image/jpeg";
+  const blob = await new Promise((r) => canvas.toBlob(r, type, 0.93));
+  if (job !== saveJob) return;              // a newer choice superseded this one
+  if (!blob) { toast("Export failed — try a smaller photo", 4000); return; }
+  if (save.out) URL.revokeObjectURL(save.out.url);
+  const suffix = save.size === "original" ? "" : `-${save.size}`;
+  const name = `${state.fileName}-lumiere${suffix}.${save.transparent ? "png" : "jpg"}`;
+  save.out = { blob, url: URL.createObjectURL(blob), file: new File([blob], name, { type }), w: canvas.width, h: canvas.height };
+  $("#savePreview").src = save.out.url;
+  $("#saveInfo").textContent = `${canvas.width} × ${canvas.height} px · ${save.transparent ? "PNG" : "JPG"} · ${(blob.size / 1048576).toFixed(1)} MB`;
+  const canShare = IS_MOBILE && !!navigator.canShare?.({ files: [save.out.file] });
+  $("#shareBtn").classList.toggle("hidden", !canShare);
+  $("#saveFileBtn").textContent = canShare ? "Download file" : "Download";
+  $("#saveFileBtn").classList.toggle("primary", !canShare);
+  $("#saveHint").textContent = canShare ? "Tap Share and choose “Save Image” to put it in your Photos."
+    : IS_MOBILE ? "Tip: you can also long-press the picture to save it." : "";
+  $("#saveFileBtn").disabled = $("#shareBtn").disabled = false;
+}
+
+function downloadSaved() {
+  if (!save.out) return;
   const a = document.createElement("a");
-  a.href = saved.url;
-  a.download = saved.file.name;
+  a.href = save.out.url;
+  a.download = save.out.file.name;
   document.body.appendChild(a);
   a.click();
   a.remove();
+  toast("Saved ✓");
 }
 
 $("#downloadBtn").addEventListener("click", async () => {
   toast("Preparing full-resolution image…", 4000);
   await new Promise((r) => setTimeout(r, 40));
-  let out;
-  try { out = await exportImage(); }
+  try { save.full = await exportImage(); }
   catch (e) { console.error(e); toast("Not enough memory to export — try a smaller photo", 4000); return; }
-  const transparent = state.bg.mode === "remove" && state.bg.fill === "transparent" && state.mask;
-  const type = transparent ? "image/png" : "image/jpeg";
-  const blob = await new Promise((r) => out.toBlob(r, type, 0.93));
-  if (!blob) { toast("Export failed — try a smaller photo", 4000); return; }
-  if (saved) URL.revokeObjectURL(saved.url);
-  const name = `${state.fileName}-lumiere.${transparent ? "png" : "jpg"}`;
-  saved = { blob, url: URL.createObjectURL(blob), file: new File([blob], name, { type }) };
-
-  if (!IS_MOBILE) { downloadBlob(); toast(transparent ? "Saved transparent PNG ✓" : "Saved ✓"); return; }
-
-  // Phones: show a sheet so the Share tap is a fresh user gesture (required by iOS).
-  $("#savePreview").src = saved.url;
-  const canShare = !!navigator.canShare?.({ files: [saved.file] });
-  $("#shareBtn").classList.toggle("hidden", !canShare);
-  $("#saveHint").innerHTML = canShare
-    ? "Tap <b>Share</b> and choose “Save Image”, or long-press the picture."
-    : "Long-press the picture to save it, or tap Download file.";
+  save.transparent = !!(state.bg.mode === "remove" && state.bg.fill === "transparent" && state.mask);
+  save.focus = subjectFocus();
+  const size = SIZES.find((s) => s.id === save.size);
+  if (size.w) save.pos = posFromFocus(save.full.width, save.full.height, size.w, size.h);
+  updateSaveUI();
   $("#saveSheet").classList.remove("hidden");
-  toast("Ready ✓");
+  $("#toast").classList.remove("show");
+  queueSaveRender();
 });
 
 $("#shareBtn").addEventListener("click", async () => {
-  try { await navigator.share({ files: [saved.file], title: "Lumière photo" }); }
-  catch (e) { if (e.name !== "AbortError") downloadBlob(); }
+  try { await navigator.share({ files: [save.out.file], title: "Lumière photo" }); }
+  catch (e) { if (e.name !== "AbortError") downloadSaved(); }
 });
-$("#saveFileBtn").addEventListener("click", downloadBlob);
-$("#closeSheetBtn").addEventListener("click", () => $("#saveSheet").classList.add("hidden"));
-$("#saveSheet").addEventListener("click", (e) => { if (e.target.id === "saveSheet") $("#saveSheet").classList.add("hidden"); });
+$("#saveFileBtn").addEventListener("click", downloadSaved);
+const closeSheet = () => $("#saveSheet").classList.add("hidden");
+$("#closeSheetBtn").addEventListener("click", closeSheet);
+$("#saveSheet").addEventListener("click", (e) => { if (e.target.id === "saveSheet") closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });

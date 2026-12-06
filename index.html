@@ -160,11 +160,29 @@
   <!-- Save sheet (phones): share / save to photos -->
   <div class="sheet hidden" id="saveSheet">
     <div class="sheet-card">
-      <img id="savePreview" alt="Your edited photo" />
-      <p class="note" id="saveHint">Tap <b>Share</b> and choose “Save Image”, or long-press the picture.</p>
-      <button class="btn primary full" id="shareBtn">Share / Save to Photos</button>
-      <button class="btn full" id="saveFileBtn">Download file</button>
-      <button class="btn ghost full" id="closeSheetBtn">Close</button>
+      <div class="sheet-head">
+        <h3>Save photo</h3>
+        <button class="icon-btn" id="closeSheetBtn" title="Close">✕</button>
+      </div>
+      <div class="save-body">
+        <div class="save-preview"><img id="savePreview" alt="Your edited photo" /></div>
+        <div class="save-options">
+          <h2>Size</h2>
+          <div class="size-list" id="sizeList"></div>
+          <div id="fitBox" class="hidden">
+            <h2>Shape doesn't match</h2>
+            <div class="seg" id="fitModes">
+              <button data-fit="crop">Crop to fill</button>
+              <button data-fit="fit">Fit + blur bg</button>
+            </div>
+            <div id="posBox"></div>
+          </div>
+          <p class="note" id="saveInfo"></p>
+          <button class="btn primary full" id="shareBtn">Share / Save to Photos</button>
+          <button class="btn primary full" id="saveFileBtn">Download</button>
+          <p class="note" id="saveHint"></p>
+        </div>
+      </div>
     </div>
   </div>
 
