@@ -41,6 +41,7 @@
       <div class="stage-bar">
         <button class="btn small toggle active" id="compareBtn">⇔ Compare</button>
         <span class="stage-hint" id="stageHint">Drag across the photo to compare before / after</span>
+        <button class="btn small expand-btn" id="expandBtn">⤢ Bigger</button>
       </div>
       <div class="compare" id="compare">
         <canvas id="outCanvas"></canvas>
@@ -66,6 +67,7 @@
 
       <!-- ADJUST -->
       <div class="tab-page" data-page="adjust">
+        <div class="diagnosis mobile-only" id="diagnosisM"></div>
         <h2>Look</h2>
         <div class="presets" id="presets"></div>
         <h2>Fine-tune</h2>

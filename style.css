@@ -405,8 +405,15 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
     height: calc(100dvh - 56px);
     padding: 8px 10px 0; gap: 8px;
   }
-  .stage { flex: 0 0 46%; gap: 6px; }
+  .editor { padding-top: 6px; gap: 6px; }
+  .stage { flex: 0 0 62%; gap: 5px; }
+  .editor.expanded .stage { flex: 1 1 auto; padding-bottom: 10px; }
+  .editor.expanded .panel { display: none; }
   .stage-bar { gap: 8px; }
+  .stage-bar .btn.small { padding: 5px 11px; font-size: 12px; }
+  .expand-btn { display: inline-block; margin-left: auto; }
+  #diagnosis { display: none; }
+  .diagnosis.mobile-only { display: flex; margin-bottom: 12px; }
   .stage-hint { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .compare { flex: 1; border-radius: 10px; }
   .tag { top: 8px; font-size: 11px; }
@@ -508,3 +515,27 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .credit b { color: var(--accent); font-weight: 600; }
 .upload-view { grid-template-rows: 1fr auto; }
 .upload-view .credit { align-self: end; padding-bottom: 8px; }
+
+/* Photo-size helpers: "Bigger" button and in-tab diagnosis are phone-only */
+.expand-btn, .diagnosis.mobile-only { display: none; }
+@media (max-width: 860px) {
+  .expand-btn { display: inline-block; }
+  .diagnosis.mobile-only { display: flex; }
+}
+
+/* Phone turned sideways: photo on the left, controls on the right */
+@media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  html, body { height: 100%; overflow: hidden; }
+  .topbar { padding: 6px 14px; }
+  .editor {
+    display: flex; flex-direction: row;
+    height: calc(100vh - 48px); height: calc(100dvh - 48px);
+    padding: 6px 10px; gap: 10px;
+  }
+  .stage { flex: 1 1 auto; min-width: 0; }
+  .panel { flex: 0 0 300px; min-height: 0; overflow-y: auto; border-radius: 14px; border-bottom: 1px solid var(--line); }
+  .editor.expanded .stage { flex: 1 1 auto; }
+  #diagnosis { display: none; }
+  .expand-btn { display: inline-block; margin-left: auto; }
+  .diagnosis.mobile-only { display: flex; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 10px; }
+}

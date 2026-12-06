@@ -946,6 +946,14 @@ function updateStageHint() {
 }
 $("#compareBtn").addEventListener("click", () => setCompare(!state.compare));
 
+// Phones: "Bigger" hides the controls so the photo fills the screen.
+function setExpanded(on) {
+  $("#editorView").classList.toggle("expanded", on);
+  $("#expandBtn").textContent = on ? "⤡ Show controls" : "⤢ Bigger";
+  requestAnimationFrame(() => state.compare && setDivider(state.divider));
+}
+$("#expandBtn").addEventListener("click", () => setExpanded(!$("#editorView").classList.contains("expanded")));
+
 function setDivider(pct) {
   pct = clamp(pct, 0, 100);
   const cr = compare.getBoundingClientRect(), or = outCanvas.getBoundingClientRect();
@@ -1004,7 +1012,9 @@ window.addEventListener("resize", () => state.src && state.compare && setDivider
  *  LOAD / DOWNLOAD
  * ========================================================= */
 function renderDiagnosis() {
-  $("#diagnosis").innerHTML = state.auto.notes.map(([k, v]) => `<span class="chip">${k}: <b>${v}</b></span>`).join("");
+  const html = state.auto.notes.map(([k, v]) => `<span class="chip">${k}: <b>${v}</b></span>`).join("");
+  $("#diagnosis").innerHTML = html;
+  $("#diagnosisM").innerHTML = html;   // phones show it inside the Adjust tab to save photo space
 }
 
 async function loadFile(file) {
