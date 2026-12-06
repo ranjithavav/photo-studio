@@ -502,3 +502,9 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
   .size-opt small { font-size: 11px; }
   .save-options h2:not(:first-child) { margin-top: 12px; }
 }
+
+/* ---------- Credit ---------- */
+.credit { text-align: center; font-size: 12px; color: #77757f; margin: 22px 0 0; letter-spacing: .3px; }
+.credit b { color: var(--accent); font-weight: 600; }
+.upload-view { grid-template-rows: 1fr auto; }
+.upload-view .credit { align-self: end; padding-bottom: 8px; }

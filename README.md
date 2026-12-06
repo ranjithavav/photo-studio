@@ -8,3 +8,7 @@ Upload a photo and it's automatically fixed: colour cast, exposure, contrast and
 
 Everything runs in the browser; photos never leave your device.
 The AI background features use [@imgly/background-removal](https://github.com/imgly/background-removal-js) (AGPL-3.0).
+
+---
+
+Developed by **Ranjith A V**
