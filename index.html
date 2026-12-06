@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lumière — Auto Photo Enhancer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=Cinzel:wght@400;700&family=Dancing+Script:wght@400;700&family=Great+Vibes&family=Lobster&family=Montserrat:ital,wght@0,300;0,400;0,700;1,400&family=Oswald:wght@300;400;700&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Space+Mono:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◐</span>
+      <span>Lumière</span>
+      <small>auto photo enhancer</small>
+    </div>
+    <div class="top-actions hidden" id="topActions">
+      <button class="btn ghost" id="newBtn">New photo</button>
+      <button class="btn primary" id="downloadBtn">Download</button>
+    </div>
+  </header>
+
+  <!-- Upload screen -->
+  <main id="uploadView" class="upload-view">
+    <label class="dropzone" id="dropzone">
+      <input type="file" id="fileInput" accept="image/*" hidden />
+      <div class="drop-icon">⤒</div>
+      <h1>Drop a photo here</h1>
+      <p>or click to choose one. Colour, exposure and contrast are fixed automatically.</p>
+      <span class="hint">JPG · PNG · WEBP — your photo never leaves your device</span>
+    </label>
+  </main>
+
+  <!-- Editor screen -->
+  <main id="editorView" class="editor hidden">
+    <section class="stage">
+      <div class="stage-bar">
+        <button class="btn small toggle active" id="compareBtn">⇔ Compare</button>
+        <span class="stage-hint" id="stageHint">Drag across the photo to compare before / after</span>
+      </div>
+      <div class="compare" id="compare">
+        <canvas id="outCanvas"></canvas>
+        <canvas id="origCanvas"></canvas>
+        <div class="divider" id="divider"><span>⇔</span></div>
+        <span class="tag tag-left" id="tagLeft">Before</span>
+        <span class="tag tag-right" id="tagRight">After</span>
+        <div class="busy hidden" id="busy">
+          <div class="spinner"></div>
+          <div id="busyText">Working…</div>
+          <div class="bar"><div id="busyBar"></div></div>
+        </div>
+      </div>
+      <div class="diagnosis" id="diagnosis"></div>
+    </section>
+
+    <aside class="panel">
+      <nav class="tabs" id="tabs">
+        <button data-tab="adjust" class="active">Adjust</button>
+        <button data-tab="background">Background</button>
+        <button data-tab="text">Text</button>
+      </nav>
+
+      <!-- ADJUST -->
+      <div class="tab-page" data-page="adjust">
+        <h2>Look</h2>
+        <div class="presets" id="presets"></div>
+        <h2>Fine-tune</h2>
+        <div id="sliders"></div>
+        <h2>Palette <small>click to copy</small></h2>
+        <div class="palette" id="palette"></div>
+        <button class="btn ghost full" id="resetBtn">Reset to auto</button>
+      </div>
+
+      <!-- BACKGROUND -->
+      <div class="tab-page hidden" data-page="background">
+        <h2>Mode</h2>
+        <div class="mode-grid" id="bgModes">
+          <button data-mode="original"><b>◻</b>Original</button>
+          <button data-mode="bokeh"><b>◎</b>Portrait blur</button>
+          <button data-mode="remove"><b>✂</b>Remove BG</button>
+          <button data-mode="pop"><b>◐</b>Colour pop</button>
+        </div>
+
+        <div id="bokehOpts" class="hidden">
+          <h2>Lens</h2>
+          <div id="bokehSliders"></div>
+          <h2>What stays sharp</h2>
+          <div class="seg" id="focusModes">
+            <button data-focus="ai">AI subject</button>
+            <button data-focus="point">Tap a point</button>
+          </div>
+          <div id="focusSizeBox" class="hidden"></div>
+          <p class="note" id="focusNote"></p>
+        </div>
+
+        <div id="removeOpts" class="hidden">
+          <h2>New background</h2>
+          <div class="bg-swatches" id="bgSwatches"></div>
+        </div>
+
+        <p class="note">The AI runs on your device. The first time, it downloads a model (about 40 MB), so it can take a moment.</p>
+      </div>
+
+      <!-- TEXT -->
+      <div class="tab-page hidden" data-page="text">
+        <button class="btn primary full" id="addTextBtn">+ Add text</button>
+        <div class="layers" id="layers"></div>
+
+        <div id="textEditor" class="hidden">
+          <h2>Style</h2>
+          <div class="text-styles" id="textStyles"></div>
+
+          <h2>Text</h2>
+          <textarea id="tText" rows="2" placeholder="Type something…"></textarea>
+          <select id="tFont"></select>
+
+          <div class="tool-row">
+            <button class="icon-btn" data-toggle="bold" title="Bold"><b>B</b></button>
+            <button class="icon-btn" data-toggle="italic" title="Italic"><i>I</i></button>
+            <button class="icon-btn" data-toggle="upper" title="Uppercase">AA</button>
+            <span class="sep"></span>
+            <button class="icon-btn" data-align="left" title="Align left">⇤</button>
+            <button class="icon-btn" data-align="center" title="Centre">≡</button>
+            <button class="icon-btn" data-align="right" title="Align right">⇥</button>
+          </div>
+
+          <div class="color-row">
+            <label class="chk"><input type="checkbox" data-prop="fill"> Fill</label>
+            <input type="color" data-prop="color" title="Fill colour">
+            <label class="chk"><input type="checkbox" data-prop="gradient"> Gradient</label>
+            <input type="color" data-prop="color2" title="Gradient end colour">
+          </div>
+
+          <div id="textSliders"></div>
+
+          <div class="color-row">
+            <span>Outline</span><input type="color" data-prop="outlineColor">
+            <span>Glow</span><input type="color" data-prop="glowColor">
+          </div>
+          <div class="color-row">
+            <label class="chk"><input type="checkbox" data-prop="pill"> Label box</label>
+            <input type="color" data-prop="pillColor">
+            <label class="chk"><input type="checkbox" data-prop="hard"> Retro shadow</label>
+            <input type="color" data-prop="hardColor">
+          </div>
+          <label class="chk behind"><input type="checkbox" data-prop="behind"> Place text <b>behind</b> the person/subject (AI)</label>
+
+          <div class="tool-row">
+            <button class="btn small" id="dupTextBtn">Duplicate</button>
+            <button class="btn small danger" id="delTextBtn">Delete</button>
+          </div>
+        </div>
+        <p class="note">Drag text on the photo to move it. Press Delete to remove the selected text.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
