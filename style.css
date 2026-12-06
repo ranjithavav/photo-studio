@@ -109,7 +109,10 @@ html, body {
   cursor: ew-resize;
 }
 .compare canvas {
-  grid-area: 1 / 1;
+  /* absolutely centred so max-width/max-height always fit the box (no cropping) */
+  position: absolute;
+  inset: 0;
+  margin: auto;
   max-width: 100%;
   max-height: 100%;
   box-shadow: 0 20px 60px rgba(0,0,0,.5);
@@ -263,13 +266,6 @@ html, body {
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-/* ---------- Mobile ---------- */
-@media (max-width: 860px) {
-  .editor { grid-template-columns: 1fr; height: auto; }
-  .compare { height: 60vh; flex: none; }
-  .topbar { padding: 14px 16px; }
-  .brand small { display: none; }
-}
 
 /* =========================================================
  *  v2: tabs, background, text
@@ -387,9 +383,82 @@ input[type=color]::-webkit-color-swatch { border: none; border-radius: 4px; }
 .chk.behind { margin: 2px 0 14px; color: var(--muted); }
 
 .btn { white-space: nowrap; }
-@media (max-width: 520px) {
+/* =========================================================
+ *  Phones & tablets: app-style layout — photo pinned on top,
+ *  controls scroll underneath so you always see your edits.
+ * ========================================================= */
+@media (max-width: 860px) {
+  html, body { height: 100%; overflow: hidden; }
+  body:has(#editorView.hidden) { overflow: auto; }
+  .topbar { padding: 10px 14px; }
   .brand { font-size: 17px; }
-  .top-actions .btn { padding: 7px 12px; font-size: 13px; }
-  .editor { padding: 14px; }
-  .stage-hint { display: none; }
+  .brand small { display: none; }
+  .top-actions .btn { padding: 7px 13px; font-size: 13px; }
+
+  .upload-view { min-height: calc(100dvh - 60px); }
+  .dropzone { padding: 44px 20px; }
+  .dropzone h1 { font-size: 23px; }
+
+  .editor {
+    display: flex; flex-direction: column;
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    padding: 8px 10px 0; gap: 8px;
+  }
+  .stage { flex: 0 0 46%; gap: 6px; }
+  .stage-bar { gap: 8px; }
+  .stage-hint { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .compare { flex: 1; border-radius: 10px; }
+  .tag { top: 8px; font-size: 11px; }
+  .tag-left { left: 8px; } .tag-right { right: 8px; }
+  .diagnosis { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .diagnosis::-webkit-scrollbar { display: none; }
+  .chip { white-space: nowrap; }
+
+  .panel {
+    flex: 1; min-height: 0;
+    border-radius: 14px 14px 0 0; border-bottom: none;
+    padding: 14px 14px calc(24px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .tabs { top: -14px; box-shadow: 0 -14px 0 var(--panel); margin-bottom: 12px; }
+  .presets { grid-template-columns: repeat(4, 1fr); }
+  .text-styles { grid-template-columns: repeat(3, 1fr); }
+  .toast { bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 90vw; text-align: center; }
 }
+
+/* Touch screens: bigger targets, and 16px inputs so iPhone doesn't zoom in */
+@media (pointer: coarse) {
+  .slider input[type=range] { height: 6px; margin: 8px 0; }
+  .slider input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; }
+  .slider input[type=range]::-moz-range-thumb { width: 24px; height: 24px; }
+  .icon-btn { width: 42px; height: 40px; }
+  input[type=color] { width: 38px; height: 34px; }
+  textarea, select { font-size: 16px; }
+  .chk input { width: 18px; height: 18px; }
+  .divider span { width: 40px; height: 40px; }
+  .tabs button { padding: 10px 0; }
+}
+
+/* ---------- Save sheet (phones) ---------- */
+.sheet {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0,0,0,.7); backdrop-filter: blur(6px);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.sheet-card {
+  width: min(480px, 100%);
+  max-height: 92dvh; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: 20px 20px 0 0;
+  padding: 16px 16px calc(18px + env(safe-area-inset-bottom));
+}
+.sheet-card img {
+  display: block; width: 100%; max-height: 52dvh; object-fit: contain;
+  border-radius: 10px;
+  background: repeating-conic-gradient(#2a2a30 0% 25%, #1e1e24 0% 50%) 50% / 16px 16px;
+  -webkit-touch-callout: default;
+}
+.sheet-card .btn.full { margin-top: 10px; }
+.sheet-card .note { text-align: center; margin-top: 10px; }

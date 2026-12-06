@@ -13,8 +13,13 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clamp01 = (v) => clamp(v, 0, 1);
 const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
 
-const PREVIEW_MAX = 1600;   // longest side used for live editing
-const EXPORT_MAX = 6000;    // longest side used for download
+// Phones get a lighter workload so sliders stay smooth and memory stays low.
+const IS_MOBILE = matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+const PREVIEW_MAX = IS_MOBILE ? 1200 : 1600;    // longest side used for live editing
+const EXPORT_MAX = 6000;                         // longest side used for download
+const EXPORT_MAX_PIXELS = 16_000_000;            // iPhone Safari can't make canvases above ~16.7 MP
+const BOKEH_WORK = IS_MOBILE ? 520 : 720;        // resolution the lens blur is computed at
+const AI_MODEL = IS_MOBILE ? "isnet_quint8" : "isnet_fp16"; // ~40 MB vs ~80 MB download
 const BG_REMOVAL_URL = "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm";
 
 /* =========================================================
@@ -285,7 +290,7 @@ async function ensureMask() {
     const lib = await import(BG_REMOVAL_URL);
     const blob = await new Promise((r) => origCanvas.toBlob(r, "image/png"));
     const result = await lib.removeBackground(blob, {
-      model: "isnet_fp16",
+      model: AI_MODEL,
       output: { format: "image/png" },
       progress: (key, cur, total) => {
         if (key.startsWith("fetch")) showBusy("Downloading AI model (first time only)…", total ? cur / total : 0);
@@ -426,9 +431,15 @@ function composeBackground(photo, W, H, mask, workMax) {
     paintFill(back.getContext("2d"), W, H, state.bg.fill);
   } else if (mode === "pop") {
     back = makeCanvas(W, H);
-    const bctx = back.getContext("2d");
-    bctx.filter = "grayscale(1) contrast(1.08)";
+    // Manual greyscale: ctx.filter isn't supported on iPhones before iOS 18.
+    const bctx = back.getContext("2d", { willReadFrequently: true });
     bctx.drawImage(photo, 0, 0, W, H);
+    const img = bctx.getImageData(0, 0, W, H), d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      d[i] = d[i + 1] = d[i + 2] = (l - 128) * 1.08 + 128;
+    }
+    bctx.putImageData(img, 0, 0);
   }
   return { back, subject };
 }
@@ -522,7 +533,9 @@ function hitText(xPx, yPx) {
     const dx = xPx - b.cx, dy = yPx - b.cy;
     const c = Math.cos(-b.rot), s = Math.sin(-b.rot);
     const lx = dx * c - dy * s, ly = dx * s + dy * c;
-    if (Math.abs(lx) <= b.w / 2 + 8 && Math.abs(ly) <= b.h / 2 + 8) return L;
+    // Tolerance in *screen* pixels, so small text is still easy to grab with a finger.
+    const tol = (IS_MOBILE ? 18 : 8) * (outCanvas.width / (outCanvas.getBoundingClientRect().width || outCanvas.width));
+    if (Math.abs(lx) <= b.w / 2 + tol && Math.abs(ly) <= b.h / 2 + tol) return L;
   }
   return null;
 }
@@ -556,7 +569,7 @@ function render() {
     state.dirty.enhance = false;
   }
   if (state.dirty.bg) {
-    state.layers = composeBackground(state.photoCanvas, W, H, activeMask(W, H), 720);
+    state.layers = composeBackground(state.photoCanvas, W, H, activeMask(W, H), BOKEH_WORK);
     state.dirty.bg = false;
   }
   drawFinal();
@@ -950,7 +963,7 @@ function canvasPoint(e) {
 let drag = null;
 compare.addEventListener("pointerdown", (e) => {
   if (!state.src) return;
-  compare.setPointerCapture(e.pointerId);
+  try { compare.setPointerCapture(e.pointerId); } catch { /* not fatal */ }
   const p = canvasPoint(e);
   if (state.compare) { setDivider(p.nx * 100); drag = { type: "divider" }; return; }
   const hit = hitText(p.x, p.y);
@@ -1001,11 +1014,17 @@ async function loadFile(file) {
   try {
     image = await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
-    image = await new Promise((res, rej) => {
-      const im = new Image();
-      im.onload = () => res(im); im.onerror = rej;
-      im.src = URL.createObjectURL(file);
-    });
+    try {
+      image = await new Promise((res, rej) => {
+        const im = new Image();
+        im.onload = () => res(im); im.onerror = rej;
+        im.src = URL.createObjectURL(file);
+      });
+    } catch {
+      const heic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+      toast(heic ? "This browser can't open HEIC photos — please use a JPG or PNG" : "Couldn't open that image", 4000);
+      return;
+    }
   }
   state.image = image;
 
@@ -1042,6 +1061,10 @@ async function loadFile(file) {
 window.loadFile = loadFile;
 
 const dz = $("#dropzone");
+if (IS_MOBILE) {
+  dz.querySelector("h1").textContent = "Tap to choose a photo";
+  dz.querySelector("p").textContent = "From your gallery or camera. Colour, exposure and contrast are fixed automatically.";
+}
 $("#fileInput").addEventListener("change", (e) => loadFile(e.target.files[0]));
 ["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("drag"); }));
 ["dragleave", "drop"].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("drag"); }));
@@ -1061,7 +1084,9 @@ $("#newBtn").addEventListener("click", () => {
 // Full-resolution export: re-run every layer at the original size.
 async function exportImage() {
   const img = state.image;
-  const scale = Math.min(1, EXPORT_MAX / Math.max(img.width, img.height));
+  const scale = Math.min(1,
+    EXPORT_MAX / Math.max(img.width, img.height),
+    Math.sqrt(EXPORT_MAX_PIXELS / (img.width * img.height)));
   const W = Math.round(img.width * scale), H = Math.round(img.height * scale);
   const photo = makeCanvas(W, H);
   const pctx = photo.getContext("2d", { willReadFrequently: true });
@@ -1074,18 +1099,48 @@ async function exportImage() {
   return out;
 }
 
+let saved = null; // { blob, file, url }
+
+function downloadBlob() {
+  const a = document.createElement("a");
+  a.href = saved.url;
+  a.download = saved.file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 $("#downloadBtn").addEventListener("click", async () => {
   toast("Preparing full-resolution image…", 4000);
   await new Promise((r) => setTimeout(r, 40));
-  const out = await exportImage();
+  let out;
+  try { out = await exportImage(); }
+  catch (e) { console.error(e); toast("Not enough memory to export — try a smaller photo", 4000); return; }
   const transparent = state.bg.mode === "remove" && state.bg.fill === "transparent" && state.mask;
   const type = transparent ? "image/png" : "image/jpeg";
-  out.toBlob((blob) => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${state.fileName}-lumiere.${transparent ? "png" : "jpg"}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast(transparent ? "Saved transparent PNG ✓" : "Saved ✓");
-  }, type, 0.93);
+  const blob = await new Promise((r) => out.toBlob(r, type, 0.93));
+  if (!blob) { toast("Export failed — try a smaller photo", 4000); return; }
+  if (saved) URL.revokeObjectURL(saved.url);
+  const name = `${state.fileName}-lumiere.${transparent ? "png" : "jpg"}`;
+  saved = { blob, url: URL.createObjectURL(blob), file: new File([blob], name, { type }) };
+
+  if (!IS_MOBILE) { downloadBlob(); toast(transparent ? "Saved transparent PNG ✓" : "Saved ✓"); return; }
+
+  // Phones: show a sheet so the Share tap is a fresh user gesture (required by iOS).
+  $("#savePreview").src = saved.url;
+  const canShare = !!navigator.canShare?.({ files: [saved.file] });
+  $("#shareBtn").classList.toggle("hidden", !canShare);
+  $("#saveHint").innerHTML = canShare
+    ? "Tap <b>Share</b> and choose “Save Image”, or long-press the picture."
+    : "Long-press the picture to save it, or tap Download file.";
+  $("#saveSheet").classList.remove("hidden");
+  toast("Ready ✓");
 });
+
+$("#shareBtn").addEventListener("click", async () => {
+  try { await navigator.share({ files: [saved.file], title: "Lumière photo" }); }
+  catch (e) { if (e.name !== "AbortError") downloadBlob(); }
+});
+$("#saveFileBtn").addEventListener("click", downloadBlob);
+$("#closeSheetBtn").addEventListener("click", () => $("#saveSheet").classList.add("hidden"));
+$("#saveSheet").addEventListener("click", (e) => { if (e.target.id === "saveSheet") $("#saveSheet").classList.add("hidden"); });
